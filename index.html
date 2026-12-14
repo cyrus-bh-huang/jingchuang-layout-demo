@@ -308,15 +308,18 @@ function drawLayout() {
   const panels = r.overlay ? r.overlay.panels : [];
 
   // 1. PDN 金屬：plane 畫成半透明面，mesh／grid 畫實際線寬的實線（M4 用較淡的顏色）。
-  for (const panel of panels) {
-    if (!visible["pdn_" + panel.net]) continue;
-    const color = NET_COLOR[panel.net];
-    for (const plane of panel.pdn.planes) {
+  //    After build_pdn: the backbone laid out from BN's parameters. After analyze_ir: the metal of bn-plot's
+  //    figure, which adds the micro-bump connections.
+  for (const net of Object.keys(NET_COLOR)) {
+    const color = NET_COLOR[net], panel = panels.find(p => p.net === net);
+    const metal = panel ? panel.pdn : r.pdn ? r.pdn.backbone[net] : null;
+    if (!metal || !visible["pdn_" + net]) continue;
+    for (const plane of metal.planes) {
       ctx.fillStyle = color + "26"; ctx.strokeStyle = color + "aa"; ctx.lineWidth = 1;
       ctx.fillRect(...rect(plane)); ctx.strokeRect(...rect(plane));
     }
-    for (const [layer, x1, y1, x2, y2, width] of panel.pdn.lines) {
-      ctx.strokeStyle = (layer === "M4" ? NET_COLOR_M4[panel.net] : color) + "cc";
+    for (const [layer, x1, y1, x2, y2, width] of metal.lines) {
+      ctx.strokeStyle = (layer === "M4" ? NET_COLOR_M4[net] : color) + "cc";
       ctx.lineWidth = Math.max(1, px(width));
       ctx.beginPath(); ctx.moveTo(...toScreen(x1, y1)); ctx.lineTo(...toScreen(x2, y2)); ctx.stroke();
     }
@@ -531,7 +534,7 @@ function renderLayers() {
   const r = round(), nets = r && r.overlay ? r.overlay.panels.map(p => p.net) : [];
   const hasPdn = !!(r && r.pdn), hasChiplets = !!(r && r.chiplets.length), hasDies = !!sp2Dies();
   const available = {heat_VDD: nets.includes("VDD"), heat_VSS: nets.includes("VSS"),
-                     pdn_VDD: nets.includes("VDD"), pdn_VSS: nets.includes("VSS"),
+                     pdn_VDD: hasPdn || nets.includes("VDD"), pdn_VSS: hasPdn || nets.includes("VSS"),
                      outline: hasPdn, c4: hasPdn, bump_VDD: hasPdn, bump_VSS: hasPdn,
                      chiplet: hasChiplets, label: hasChiplets,
                      power_heat: !!(r && r.sp2 && r.sp2.heat), block: hasDies, die_pdn: hasDies, pin: hasDies};
@@ -699,9 +702,10 @@ let lastDesign = "", timer = null;
 async function poll() {
   const previous = state;
   try {
-    // 網址相對於網頁：指令模式的伺服器與靜態複本（gui/export_static.py）都是網頁旁邊的 api/state。
+    // Relative to the page: the command shell's server and a static copy (gui/export_static.py) both
+    // have the state at api/state beside the page.
     state = await (await fetch("api/state")).json();
-    // 靜態複本是一次跑完的結果，不會再變：讀一次就停。
+    // A static copy is a finished run and never changes: read it once.
     if (!state.live) clearInterval(timer);
   } catch (error) {
     state = {command: null, error: "Cannot reach jingchuang (has the command shell exited?)"};
