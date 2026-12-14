@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>jingchuang</title>
+<style>
+:root { --bg: #1b1d21; --panel: #24272c; --bar: #2d3036; --line: #3a3e45; --text: #d6d8dc; --muted: #8b9099; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden;
+  font: 13px/1.45 system-ui, "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+#app { display: grid; height: 100vh; grid-template-rows: 34px 1fr 220px 26px; grid-template-columns: 1fr 310px; }
+#app.bottom-hidden { grid-template-rows: 34px 1fr 26px 26px; }
+#app.side-hidden { grid-template-columns: 1fr 24px; }
+.fold { background: none; border: none; padding: 0 6px 0 0; color: var(--muted); font: inherit; font-size: 12px;
+  cursor: pointer; }
+.fold:hover { color: #fff; }
+header { grid-column: 1 / 3; display: flex; align-items: center; gap: 14px; padding: 0 12px;
+  background: var(--bar); border-bottom: 1px solid var(--line); white-space: nowrap; }
+header .title { font-weight: 700; letter-spacing: 0.5px; color: #fff; }
+#design-name { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+#stages { display: flex; gap: 4px; margin-left: auto; }
+.stage { padding: 1px 8px; border-radius: 3px; background: #33373e; color: var(--muted); font-size: 12px; }
+.stage.done { background: #1f4d2e; color: #a6e3b6; }
+.stage.running { background: #1d3f73; color: #c2d8ff; }
+.stage.failed { background: #5c1f24; color: #ffb3b8; }
+.stage.aborted { background: #5a4618; color: #ffd98a; }
+#view { position: relative; background: #000; overflow: hidden; }
+#view canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
+#tools { position: absolute; left: 60px; top: 8px; display: flex; gap: 4px; }
+#tools button { background: #2d3036cc; color: var(--text); border: 1px solid var(--line); border-radius: 3px;
+  padding: 2px 8px; font: inherit; font-size: 12px; cursor: pointer; }
+#tools button:hover { background: #3a3e45; }
+#message { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  color: #777; font-size: 15px; pointer-events: none; text-align: center; padding: 0 40px; }
+#cursor { position: absolute; display: none; pointer-events: none; padding: 1px 6px; border: 1px solid var(--line);
+  border-radius: 3px; background: #000000cc; color: #fff; font-size: 12px; white-space: pre;
+  font-variant-numeric: tabular-nums; }
+aside { grid-row: 2 / 4; grid-column: 2; background: var(--panel); border-left: 1px solid var(--line);
+  overflow: auto; padding: 4px 12px 12px; }
+aside h3 { margin: 12px 0 6px; font-size: 12px; font-weight: 600; color: var(--muted);
+  border-bottom: 1px solid var(--line); padding-bottom: 3px; }
+#side-fold { float: right; margin-top: 12px; padding: 0; }
+#app.side-hidden aside { padding: 4px 0; }
+#app.side-hidden aside > :not(#side-fold) { display: none; }
+#app.side-hidden #side-fold { float: none; width: 100%; }
+.layer { display: flex; align-items: center; gap: 8px; padding: 1px 0; cursor: pointer; user-select: none; }
+.layer.unavailable { opacity: 0.35; }
+.swatch { width: 16px; height: 10px; border: 1px solid #555; flex: none; }
+#legend { margin-top: 8px; }
+#legend .bar { height: 12px; border: 1px solid #555; }
+#legend .ticks { position: relative; height: 16px; font-size: 11px; color: var(--muted); }
+#legend .ticks span { position: absolute; transform: translateX(-50%); }
+#legend .ticks span:first-child { transform: none; }
+#legend .ticks span:last-child { transform: translateX(-100%); }
+table { border-collapse: collapse; width: 100%; }
+td, th { padding: 1px 4px; text-align: left; font-size: 12px; vertical-align: top; }
+th { color: var(--muted); font-weight: 500; }
+#selection th { white-space: nowrap; }
+td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); font-size: 12px; }
+.pass { color: #8fe3a5; } .fail { color: #ff9aa2; }
+#bottom { grid-column: 1; display: flex; border-top: 1px solid var(--line); background: var(--panel); }
+.pane { position: relative; border-right: 1px solid var(--line); flex: 3 1 0; }
+.pane + .pane { flex: 2 1 0; }
+.pane h4 { position: absolute; left: 10px; top: 5px; z-index: 1; margin: 0; font-size: 12px; font-weight: 500;
+  color: var(--muted); }
+.pane canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pane.collapsed { flex: none; }
+.pane.collapsed h4 { position: static; margin: 5px 10px; }
+.pane.collapsed h4 span, .pane.collapsed canvas { display: none; }
+footer { grid-column: 1 / 3; display: flex; gap: 18px; align-items: center; padding: 0 12px;
+  background: var(--bar); border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); white-space: nowrap; }
+#status.running { color: #c2d8ff; } #status.error { color: #ff9aa2; }
+#coords { margin-left: auto; color: #fff; font-size: 13px; white-space: pre; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header><span class="title">jingchuang</span><span id="design-name"></span><div id="stages"></div></header>
+  <div id="view">
+    <canvas id="layout"></canvas>
+    <div id="tools"><button data-tool="fit">Fit (F)</button><button data-tool="in">Zoom in</button><button data-tool="out">Zoom out</button></div>
+    <div id="message"></div>
+    <div id="cursor"></div>
+  </div>
+  <aside>
+    <button id="side-fold" class="fold" title="Hide side panel">▸</button>
+    <h3>Layers</h3><div id="layers"></div><div id="legend"></div>
+    <h3>Selection</h3><div id="selection" class="muted"></div>
+    <h3>Chiplet</h3><div id="chiplets" class="muted"></div>
+    <h3>Round results</h3><div id="metrics" class="muted"></div>
+  </aside>
+  <div id="bottom">
+    <div class="pane"><h4><button class="fold" data-name="Workload" data-what="workload chart"
+      title="Hide workload chart">▾</button><span id="gantt-title"></span></h4><canvas id="gantt"></canvas></div>
+    <div class="pane"><h4><button class="fold" data-name="Convergence" data-what="convergence chart"
+      title="Hide convergence chart">▾</button><span id="progress-title"></span></h4><canvas id="progress"></canvas></div>
+  </div>
+  <footer><span id="status"></span><span id="coords"></span><span id="zoom"></span></footer>
+</div>
+<script>
+// 指令模式每一段在標題列的名稱；標題列依伺服器給的順序（runner/run.py 的 STAGES 或 SP2_STAGES）排列。
+const STAGE_LABEL = {schedule_workload: "Schedule", partition_chiplets: "Partition", estimate_current: "Peak current",
+                     build_pdn: "PDN", analyze_ir: "IR analysis", report_round: "Report",
+                     convert_rtl: "RTL", place_route: "PNR", export_power_map: "Power map"};
+const CHIPLET_COLORS = ["#d36cd6", "#4fc3f7", "#ffb74d", "#81c784", "#e57373", "#9575cd", "#4db6ac", "#fff176"];
+const NET_COLOR = {VDD: "#ff5050", VSS: "#4f86ff"};
+const NET_COLOR_M4 = {VDD: "#ffa8a8", VSS: "#a8c4ff"};  // M4 線用同網路較淡的顏色，和 M3 分層
+const DIE_NET_COLOR = {VDD: "#ff9a6b", VSS: "#6bd0ff"};  // 晶粒內的電源環與電源條，和中介層 PDN 分色
+const BLOCK_COLOR = "#e6e6e6", PIN_COLOR = "#7dff7a";
+// sp2: true 的圖層只在 SP2 設計列出；heat 指出圖示用哪一個色階。
+const LAYERS = [
+  {id: "heat_VDD", label: "IR drop heatmap (VDD)", on: true, heat: "ir"},
+  {id: "heat_VSS", label: "IR drop heatmap (VSS)", on: false, heat: "ir"},
+  {id: "pdn_VDD", label: "PDN metal (VDD)", on: true, color: NET_COLOR.VDD},
+  {id: "pdn_VSS", label: "PDN metal (VSS)", on: true, color: NET_COLOR.VSS},
+  {id: "outline", label: "Interposer outline", on: true, color: "#c8c8c8"},
+  {id: "c4", label: "C4 bump", on: true, color: "#9a9a9a"},
+  {id: "chiplet", label: "Chiplet", on: true, color: CHIPLET_COLORS[0]},
+  {id: "power_heat", label: "Power density heatmap", on: true, heat: "power", sp2: true},
+  {id: "block", label: "Block and PNR die outline", on: true, color: BLOCK_COLOR, sp2: true},
+  {id: "die_pdn", label: "Die power ring and stripe", on: true,
+   color: `linear-gradient(90deg, ${DIE_NET_COLOR.VDD} 50%, ${DIE_NET_COLOR.VSS} 50%)`, sp2: true},
+  {id: "pin", label: "Signal pin", on: true, color: PIN_COLOR, sp2: true},
+  {id: "label", label: "Chiplet labels", on: true, color: "#ffffff"},
+  {id: "bump_VDD", label: "VDD micro-bump", on: true, color: NET_COLOR.VDD},
+  {id: "bump_VSS", label: "VSS micro-bump", on: true, color: NET_COLOR.VSS},
+];
+const visible = Object.fromEntries(LAYERS.map(layer => [layer.id, layer.on]));
+// 版圖座標換算：螢幕 x = µm x × scale + ox，螢幕 y = oy − µm y × scale（µm 的 y 向上）。
+const view = {scale: 0.2, ox: 0, oy: 0, moved: false, bounds: null};
+// 版圖左邊與下邊刻度尺的寬度與高度（像素）。
+const RULER_LEFT = 52, RULER_BOTTOM = 22;
+let state = null, selected = null, drawPending = false;
+let pointer = null;  // 滑鼠在版圖畫布上的螢幕位置 {sx, sy}；不在畫布上時是 null
+const heatmaps = {};  // 熱圖網址 → {canvas, ready, failed}
+const layouts = {};   // SP2 晶粒內部 layout 的網址 → {data, ready, failed}
+const pictures = {};  // SP2 功耗熱圖 PNG 的網址 → {image, ready, failed}
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const fmt = (value, digits) => value === null || value === undefined ? "—" : Number(value).toFixed(digits);
+const design = () => state && state.design;
+const round = () => design() && design().round;
+const chipletColor = index => CHIPLET_COLORS[index % CHIPLET_COLORS.length];
+const isSp2 = () => !!(design() && design().kind === "sp2");
+const unitWord = () => isSp2() ? "Unit" : "Tile";  // SP2 的晶粒上放的是模組，v0.5 是 tile
+const c4Items = r => r.pdn.c4.map(([x, y, net]) => ({x, y, net}));
+
+function fitCanvas(canvas) {
+  // 依顯示大小與螢幕像素比設定畫布解析度，回傳畫好座標的 2D context 與寬高。
+  const ratio = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+  if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
+    canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio);
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  return {ctx, w, h};
+}
+
+function designBounds() {
+  // 全圖範圍：有中介層外框用外框，否則用 chiplet 的外接矩形。
+  const r = round();
+  if (!r) return null;
+  if (r.pdn) return r.pdn.outline;
+  if (!r.chiplets.length) return null;
+  const xs = r.chiplets.flatMap(c => [c.x, c.x + c.w]), ys = r.chiplets.flatMap(c => [c.y, c.y + c.h]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+
+function fit() {
+  // 把全圖範圍縮放到刻度尺以外區域的中央，四周留 6% 邊界。
+  const bounds = designBounds(), canvas = $("layout");
+  if (!bounds) return;
+  const [x0, y0, x1, y1] = bounds, w = canvas.clientWidth - RULER_LEFT, h = canvas.clientHeight - RULER_BOTTOM;
+  view.scale = 0.88 * Math.min(w / (x1 - x0), h / (y1 - y0));
+  view.ox = RULER_LEFT + w / 2 - (x0 + x1) / 2 * view.scale;
+  view.oy = h / 2 + (y0 + y1) / 2 * view.scale;
+  view.moved = false;
+  requestDraw();
+}
+
+function zoomAt(factor, sx, sy) {
+  // 以螢幕點 (sx, sy) 為中心縮放，該點下的版圖位置不動。
+  view.ox = sx - (sx - view.ox) * factor;
+  view.oy = sy - (sy - view.oy) * factor;
+  view.scale *= factor;
+  view.moved = true;
+  requestDraw();
+}
+
+const toScreen = (x, y) => [x * view.scale + view.ox, view.oy - y * view.scale];
+const toWorld = (sx, sy) => [(sx - view.ox) / view.scale, (view.oy - sy) / view.scale];
+
+function requestDraw() {
+  if (!drawPending) { drawPending = true; requestAnimationFrame(() => { drawPending = false; drawLayout(); }); }
+}
+
+function heatmap(url) {
+  // 熱圖 SVG 很大，載入後先畫進一張固定解析度的點陣畫布，之後縮放平移都只貼這張畫布。
+  if (heatmaps[url]) return heatmaps[url];
+  const entry = heatmaps[url] = {ready: false, failed: false};
+  const image = new Image();
+  image.onload = () => {
+    const longest = 4096, aspect = image.naturalWidth / image.naturalHeight;
+    const canvas = document.createElement("canvas");
+    canvas.width = aspect >= 1 ? longest : Math.round(longest * aspect);
+    canvas.height = aspect >= 1 ? Math.round(longest / aspect) : longest;
+    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+    entry.canvas = canvas; entry.ready = true;
+    requestDraw(); renderStatus();
+  };
+  image.onerror = () => { entry.failed = true; renderStatus(); };
+  image.src = url;
+  return entry;
+}
+
+function layoutData(url) {
+  // SP2 晶粒內部 layout 的資料很大，不放在每秒的狀態裡；每個網址只讀一次。
+  if (layouts[url]) return layouts[url];
+  const entry = layouts[url] = {ready: false, failed: false};
+  fetch(url).then(response => response.json()).then(data => {
+    entry.data = data; entry.ready = true;
+    refreshSelection(); renderPanels(); requestDraw(); renderStatus();
+  }).catch(() => { entry.failed = true; renderStatus(); });
+  return entry;
+}
+
+function picture(url) {
+  // SP2 功耗熱圖：每格一個像素的小 PNG，畫的時候不做平滑，格子邊界清楚。
+  if (pictures[url]) return pictures[url];
+  const entry = pictures[url] = {ready: false, failed: false};
+  const image = new Image();
+  image.onload = () => { entry.image = image; entry.ready = true; requestDraw(); renderStatus(); };
+  image.onerror = () => { entry.failed = true; renderStatus(); };
+  image.src = url;
+  return entry;
+}
+
+function sp2Dies() {
+  // SP2 每顆晶粒的內部 layout（外框、方塊、電源線、接腳）；還沒有或還在讀取時是 null。
+  const r = round();
+  if (!r || !r.sp2 || !r.sp2.layout) return null;
+  const entry = layoutData(r.sp2.layout);
+  return entry.ready ? entry.data.dies : null;
+}
+
+function showCoords() {
+  // 滑鼠在有內容的版圖上時，游標旁與狀態列顯示滑鼠位置的 µm 座標；否則兩處都清空。
+  const label = $("cursor");
+  if (!pointer || !designBounds()) { label.style.display = "none"; $("coords").textContent = ""; return; }
+  const {sx, sy} = pointer, [x, y] = toWorld(sx, sy), text = `x ${x.toFixed(1)} µm  y ${y.toFixed(1)} µm`;
+  $("coords").textContent = text;
+  label.textContent = text; label.style.display = "block";
+  // 小框放在游標右下方；超出版圖右邊或下邊時改放到游標的另一側。
+  const right = sx + 14 + label.offsetWidth > layout.clientWidth, below = sy + 18 + label.offsetHeight > layout.clientHeight;
+  label.style.left = `${right ? sx - 10 - label.offsetWidth : sx + 14}px`;
+  label.style.top = `${below ? sy - 8 - label.offsetHeight : sy + 18}px`;
+}
+
+function tickStep(minPx) {
+  // 刻度間距（µm）：1、2、5 乘 10 的次方中，畫在螢幕上至少相隔 minPx 像素的最小值。
+  const least = minPx / view.scale, base = 10 ** Math.floor(Math.log10(least));
+  return [1, 2, 5, 10].map(m => m * base).find(step => step >= least);
+}
+
+function drawRulers(ctx, w, h) {
+  // 版圖左邊與下邊的刻度尺，數字是 µm 座標；兩條尺交會的左下角標單位。
+  const bottom = h - RULER_BOTTOM;
+  const decimals = step => Math.max(0, -Math.floor(Math.log10(step)));
+  ctx.fillStyle = "#24272ce6";
+  ctx.fillRect(0, 0, RULER_LEFT, h); ctx.fillRect(RULER_LEFT, bottom, w - RULER_LEFT, RULER_BOTTOM);
+  ctx.strokeStyle = "#8b9099"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(RULER_LEFT - 0.5, 0); ctx.lineTo(RULER_LEFT - 0.5, bottom + 0.5); ctx.lineTo(w, bottom + 0.5);
+  ctx.stroke();
+  ctx.font = "11px system-ui, sans-serif"; ctx.fillStyle = "#d6d8dc";
+  // 下邊：x 座標，數字置中在刻度下方；畫在尺的範圍內，數字不會跑進左邊的尺。
+  const xStep = tickStep(80), xDigits = decimals(xStep);
+  ctx.save(); ctx.beginPath(); ctx.rect(RULER_LEFT, bottom, w - RULER_LEFT, RULER_BOTTOM); ctx.clip();
+  ctx.textAlign = "center";
+  for (let k = Math.ceil(toWorld(RULER_LEFT, 0)[0] / xStep); k * xStep <= toWorld(w, 0)[0]; k++) {
+    const sx = Math.round(toScreen(k * xStep, 0)[0]) + 0.5;
+    ctx.beginPath(); ctx.moveTo(sx, bottom); ctx.lineTo(sx, bottom + 5); ctx.stroke();
+    ctx.fillText((k * xStep).toFixed(xDigits), sx, bottom + 16);
+  }
+  ctx.restore();
+  // 左邊：y 座標，數字靠右對齊在刻度左方。
+  const yStep = tickStep(40), yDigits = decimals(yStep);
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, RULER_LEFT, bottom); ctx.clip();
+  ctx.textAlign = "right";
+  for (let k = Math.ceil(toWorld(0, bottom)[1] / yStep); k * yStep <= toWorld(0, 0)[1]; k++) {
+    const sy = Math.round(toScreen(0, k * yStep)[1]) + 0.5;
+    ctx.beginPath(); ctx.moveTo(RULER_LEFT - 5, sy); ctx.lineTo(RULER_LEFT, sy); ctx.stroke();
+    ctx.fillText((k * yStep).toFixed(yDigits), RULER_LEFT - 7, sy + 4);
+  }
+  ctx.restore();
+  ctx.textAlign = "center"; ctx.fillStyle = "#8b9099"; ctx.fillText("µm", RULER_LEFT / 2, bottom + 15);
+  ctx.textAlign = "left";
+}
+
+function drawLayout() {
+  const {ctx, w, h} = fitCanvas($("layout"));
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, w, h);
+  showCoords();  // 縮放、平移或資料更新後，滑鼠下的座標跟著更新
+  const r = round();
+  if (!r) return;
+  const px = v => v * view.scale;
+  const rect = ([x0, y0, x1, y1]) => { const [sx, sy] = toScreen(x0, y1); return [sx, sy, px(x1 - x0), px(y1 - y0)]; };
+  const panels = r.overlay ? r.overlay.panels : [];
+
+  // 1. PDN 金屬：plane 畫成半透明面，mesh／grid 畫實際線寬的實線（M4 用較淡的顏色）。
+  for (const panel of panels) {
+    if (!visible["pdn_" + panel.net]) continue;
+    const color = NET_COLOR[panel.net];
+    for (const plane of panel.pdn.planes) {
+      ctx.fillStyle = color + "26"; ctx.strokeStyle = color + "aa"; ctx.lineWidth = 1;
+      ctx.fillRect(...rect(plane)); ctx.strokeRect(...rect(plane));
+    }
+    for (const [layer, x1, y1, x2, y2, width] of panel.pdn.lines) {
+      ctx.strokeStyle = (layer === "M4" ? NET_COLOR_M4[panel.net] : color) + "cc";
+      ctx.lineWidth = Math.max(1, px(width));
+      ctx.beginPath(); ctx.moveTo(...toScreen(x1, y1)); ctx.lineTo(...toScreen(x2, y2)); ctx.stroke();
+    }
+  }
+  // 2. IR drop 熱圖（bn-plot 的圖，裁到中介層外框）。
+  for (const panel of panels) {
+    if (!visible["heat_" + panel.net]) continue;
+    const entry = heatmap(panel.heatmap);
+    if (entry.ready) ctx.drawImage(entry.canvas, ...rect(panel.outline_um));
+  }
+  // 3. 中介層外框與 C4。
+  if (r.pdn && visible.outline) {
+    ctx.strokeStyle = "#c8c8c8"; ctx.lineWidth = 1; ctx.setLineDash([8, 4]);
+    ctx.strokeRect(...rect(r.pdn.outline)); ctx.setLineDash([]);
+  }
+  if (r.pdn && visible.c4) {
+    const radius = Math.max(2, px(r.pdn.c4_pad_um / 2));
+    for (const c of c4Items(r)) {
+      const [sx, sy] = toScreen(c.x, c.y);
+      ctx.beginPath(); ctx.arc(sx, sy, radius, 0, 2 * Math.PI);
+      ctx.fillStyle = NET_COLOR[c.net] + "33"; ctx.fill();
+      ctx.strokeStyle = "#9a9a9a"; ctx.lineWidth = 1; ctx.stroke();
+    }
+  }
+  // 4. Chiplet 外框。
+  if (visible.chiplet) r.chiplets.forEach((c, index) => {
+    const [sx, sy, sw, sh] = rect([c.x, c.y, c.x + c.w, c.y + c.h]), color = chipletColor(index);
+    ctx.fillStyle = color + "1f"; ctx.fillRect(sx, sy, sw, sh);
+    ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.strokeRect(sx, sy, sw, sh);
+  });
+  // 4a. SP2 功耗熱圖：網格最後一行與最後一列超出晶粒邊，裁到 PNR 後的晶粒外框。
+  if (r.sp2 && r.sp2.heat && visible.power_heat) for (const image of r.sp2.heat.images) {
+    const entry = picture(image.image);
+    if (!entry.ready) continue;
+    ctx.save(); ctx.beginPath(); ctx.rect(...rect(image.outline)); ctx.clip();
+    ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 0.85;
+    ctx.drawImage(entry.image, ...rect(image.extent));
+    ctx.restore();
+  }
+  const dies = sp2Dies();
+  // 4b. SP2 模組方塊與 PNR 後的晶粒外框（虛線）；方塊夠大時在左下角寫實例名與 RTL 模組。
+  if (dies && visible.block) for (const die of dies) {
+    ctx.strokeStyle = BLOCK_COLOR; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+    ctx.strokeRect(...rect(die.outline)); ctx.setLineDash([]);
+    for (const block of die.blocks) {
+      const [sx, sy, sw, sh] = rect(block.box);
+      ctx.fillStyle = BLOCK_COLOR + "14"; ctx.fillRect(sx, sy, sw, sh);
+      ctx.strokeStyle = BLOCK_COLOR; ctx.lineWidth = 1.2; ctx.strokeRect(sx, sy, sw, sh);
+      if (sw > 80 && sh > 20) {
+        ctx.save(); ctx.beginPath(); ctx.rect(sx, sy, sw, sh); ctx.clip();
+        ctx.font = "11px system-ui, sans-serif"; ctx.fillStyle = "#f0f0f0";
+        ctx.fillText(`${block.instance} (${block.module})`, sx + 4, sy + sh - 5);
+        ctx.restore();
+      }
+    }
+  }
+  // 4c. SP2 晶粒的電源環與電源條（metal6 直向、metal7 橫向），畫實際線寬。
+  if (dies && visible.die_pdn) for (const die of dies) {
+    for (const [net, , , x1, y1, x2, y2, width] of die.power) {
+      ctx.strokeStyle = DIE_NET_COLOR[net] + "b3"; ctx.lineWidth = Math.max(1, px(width));
+      ctx.beginPath(); ctx.moveTo(...toScreen(x1, y1)); ctx.lineTo(...toScreen(x2, y2)); ctx.stroke();
+    }
+  }
+  // 4d. SP2 訊號接腳：實際只有零點幾 µm，縮小時至少畫成 2 像素。
+  if (dies && visible.pin) {
+    ctx.fillStyle = PIN_COLOR;
+    for (const die of dies) for (const [, , , x0, y0, x1, y1] of die.pins) {
+      const [sx, sy, sw, sh] = rect([x0, y0, x1, y1]), w = Math.max(2, sw), h = Math.max(2, sh);
+      ctx.fillRect(sx + sw / 2 - w / 2, sy + sh / 2 - h / 2, w, h);
+    }
+  }
+  // 5. Micro-bump；每個 chiplet 在各電源網路上最差的 bump 加黃色外圈。
+  if (r.pdn) {
+    const radius = Math.max(2.5, px(r.pdn.bump_pad_um / 2));
+    for (const b of r.pdn.bumps) {
+      if (!visible["bump_" + b.net]) continue;
+      const [sx, sy] = toScreen(b.x, b.y);
+      ctx.beginPath(); ctx.arc(sx, sy, radius, 0, 2 * Math.PI);
+      ctx.fillStyle = NET_COLOR[b.net]; ctx.fill();
+      ctx.strokeStyle = "#000"; ctx.lineWidth = 1; ctx.stroke();  // 黑邊，疊在熱圖上也看得清楚
+      if (b.worst) {
+        ctx.strokeStyle = "#ffe14d"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(sx, sy, radius + 3, 0, 2 * Math.PI); ctx.stroke();
+      }
+    }
+  }
+  // 6. Chiplet 標註畫在最上層，底下墊半透明黑底，bump 與熱圖不會蓋住字。
+  if (visible.label) r.chiplets.forEach(c => {
+    const [sx, sy, sw, sh] = rect([c.x, c.y, c.x + c.w, c.y + c.h]);
+    const lines = [c.tiles.join(" ")];
+    if (c.i_peak_a !== null) lines.push(`I_peak ${fmt(c.i_peak_a, 4)} A`);
+    if (c.avg_drop_mv !== null) lines.push(`IR ${fmt(c.avg_drop_mv, 2)} / ${fmt(c.peak_drop_mv, 2)} mV`);
+    ctx.save(); ctx.beginPath(); ctx.rect(sx, sy, sw, sh); ctx.clip();
+    ctx.font = "12px system-ui, sans-serif";
+    const width = Math.max(...lines.map(text => ctx.measureText(text).width), 30) + 12;
+    ctx.fillStyle = "#000000b3"; ctx.fillRect(sx + 1, sy + 1, width, 24 + 15 * lines.length);
+    ctx.fillStyle = "#fff"; ctx.font = "bold 13px system-ui, sans-serif"; ctx.fillText(c.id, sx + 6, sy + 17);
+    ctx.font = "12px system-ui, sans-serif"; ctx.fillStyle = "#e8e8e8";
+    lines.forEach((text, i) => ctx.fillText(text, sx + 6, sy + 34 + 15 * i));
+    ctx.restore();
+  });
+  // 7. 選取的物件以白框標出。
+  if (selected) {
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2;
+    if (selected.kind === "chiplet") {
+      const c = selected.item; ctx.strokeRect(...rect([c.x, c.y, c.x + c.w, c.y + c.h]));
+    } else if (selected.kind === "block") {
+      ctx.strokeRect(...rect(selected.item.box));
+    } else if (selected.kind === "pin") {
+      const [sx, sy, sw, sh] = rect(selected.item.box);
+      ctx.strokeRect(sx + sw / 2 - Math.max(8, sw) / 2, sy + sh / 2 - Math.max(8, sh) / 2, Math.max(8, sw), Math.max(8, sh));
+    } else {
+      const [sx, sy] = toScreen(selected.item.x, selected.item.y);
+      ctx.beginPath(); ctx.arc(sx, sy, selected.radius + 4, 0, 2 * Math.PI); ctx.stroke();
+    }
+  }
+  // 8. 刻度尺畫在所有圖層之上。
+  if (designBounds()) drawRulers(ctx, w, h);
+  $("zoom").textContent = `Zoom ${view.scale.toPrecision(3)} px/µm`;
+}
+
+function pick(sx, sy) {
+  // 找點到的物件：先找 micro-bump，再找 C4，最後找 chiplet；都沒有就回傳 null。
+  const r = round();
+  if (!r) return null;
+  const [x, y] = toWorld(sx, sy);
+  const near = (item, radius) => { const [ix, iy] = toScreen(item.x, item.y); return Math.hypot(ix - sx, iy - sy) <= radius; };
+  if (r.pdn) {
+    const radius = Math.max(2.5, r.pdn.bump_pad_um / 2 * view.scale);
+    const bump = r.pdn.bumps.find(b => visible["bump_" + b.net] && near(b, Math.max(radius, 6)));
+    if (bump) return {kind: "bump", item: bump, radius};
+    const c4radius = Math.max(2, r.pdn.c4_pad_um / 2 * view.scale);
+    const c4 = visible.c4 ? c4Items(r).find(c => near(c, Math.max(c4radius, 6))) : null;
+    if (c4) return {kind: "c4", item: c4, radius: c4radius};
+  }
+  const dies = sp2Dies(), inside = ([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+  if (dies && visible.pin) for (const die of dies) {
+    // 接腳很小：點在接腳上，或點到接腳中心 6 像素以內就算。
+    const pin = die.pins.find(([, , , x0, y0, x1, y1]) =>
+      inside([x0, y0, x1, y1]) || near({x: (x0 + x1) / 2, y: (y0 + y1) / 2}, 6));
+    if (pin) return {kind: "pin", item: pinItem(die, pin)};
+  }
+  if (dies && visible.block) for (const die of dies) {
+    const block = die.blocks.find(b => inside(b.box));
+    if (block) return {kind: "block", item: {...block, die: die.id}};
+  }
+  const chiplet = visible.chiplet ? r.chiplets.find(c => x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h) : null;
+  return chiplet ? {kind: "chiplet", item: chiplet} : null;
+}
+
+// layout.json 裡一個接腳的陣列換成選取用的物件。
+const pinItem = (die, [name, layer, direction, ...box]) => ({die: die.id, name, layer, direction, box});
+
+function refreshSelection() {
+  // 資料更新後，選取的物件換成新資料裡的同一個物件；已經不存在就取消選取。
+  if (!selected) return;
+  const r = round(), old = selected.item;
+  let item = null;
+  if (r && selected.kind === "chiplet") item = r.chiplets.find(c => c.id === old.id);
+  if (r && r.pdn && selected.kind === "bump") item = r.pdn.bumps.find(b => b.id === old.id);
+  if (r && r.pdn && selected.kind === "c4") item = c4Items(r).find(c => c.x === old.x && c.y === old.y);
+  const dies = sp2Dies(), die = dies && dies.find(d => d.id === old.die);
+  if (die && selected.kind === "block") {
+    const block = die.blocks.find(b => b.instance === old.instance);
+    item = block ? {...block, die: die.id} : null;
+  }
+  if (die && selected.kind === "pin") {
+    const pin = die.pins.find(p => p[0] === old.name);
+    item = pin ? pinItem(die, pin) : null;
+  }
+  selected = item ? {...selected, item} : null;
+}
+
+function renderSelection() {
+  const rows = [];
+  if (selected && selected.kind === "bump") {
+    const b = selected.item, vdd = design().experiment.supply_voltage_v;
+    rows.push(["Name", b.id], ["Chiplet", b.chiplet], ["Net", b.net], ["Position (µm)", `${fmt(b.x, 1)}, ${fmt(b.y, 1)}`],
+              ["Voltage", `${fmt(b.voltage_v, 6)} V`],
+              ["IR drop", `${fmt((b.net === "VDD" ? vdd - b.voltage_v : b.voltage_v) * 1000, 3)} mV`]);
+    if (b.worst) rows.push(["", "Worst bump of this chiplet on this net"]);
+  } else if (selected && selected.kind === "c4") {
+    const c = selected.item;
+    rows.push(["Type", "C4 bump"], ["Net", c.net], ["Position (µm)", `${fmt(c.x, 1)}, ${fmt(c.y, 1)}`]);
+  } else if (selected && selected.kind === "block") {
+    const b = selected.item, [x0, y0, x1, y1] = b.box, heat = round().sp2.heat;
+    rows.push(["Block", b.instance], ["RTL module", b.module], ["Unit", b.unit], ["Chiplet", b.die],
+              ["Lower-left (µm)", `${fmt(x0, 2)}, ${fmt(y0, 2)}`], ["Size (µm)", `${fmt(x1 - x0, 2)} × ${fmt(y1 - y0, 2)}`],
+              ["Area", `${fmt((x1 - x0) * (y1 - y0) / 1e6, 4)} mm²`],
+              ["Average power", heat ? `${fmt(heat.unit_power_w[b.unit] * 1000, 3)} mW` : "— (after export_power_map)"]);
+  } else if (selected && selected.kind === "pin") {
+    const p = selected.item, [x0, y0, x1, y1] = p.box;
+    rows.push(["Pin", p.name], ["Chiplet", p.die], ["Layer", p.layer], ["Direction", p.direction],
+              ["Center (µm)", `${fmt((x0 + x1) / 2, 3)}, ${fmt((y0 + y1) / 2, 3)}`],
+              ["Size (µm)", `${fmt(x1 - x0, 3)} × ${fmt(y1 - y0, 3)}`]);
+  } else if (selected) {
+    const c = selected.item;
+    rows.push(["Chiplet", c.id], [unitWord(), c.tiles.join(", ")], ["Lower-left (µm)", `${fmt(c.x, 1)}, ${fmt(c.y, 1)}`],
+              ["Size (µm)", `${fmt(c.w, 1)} × ${fmt(c.h, 1)}`], ["Area", `${fmt(c.w * c.h / 1e6, 3)} mm²`],
+              ["Peak current", c.i_peak_a === null ? "—" : `${fmt(c.i_peak_a, 4)} A`],
+              ["Average IR drop", c.avg_drop_mv === null ? "—" : `${fmt(c.avg_drop_mv, 3)} mV`],
+              ["Peak IR drop", c.peak_drop_mv === null ? "—" : `${fmt(c.peak_drop_mv, 3)} mV`]);
+  }
+  $("selection").innerHTML = rows.length
+    ? `<table>${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("")}</table>`
+    : isSp2() ? "Click a chiplet, block, pin, micro-bump or C4 in the layout."
+    : "Click a chiplet, micro-bump or C4 in the layout.";
+  $("selection").className = rows.length ? "" : "muted";
+}
+
+function renderLayers() {
+  const r = round(), nets = r && r.overlay ? r.overlay.panels.map(p => p.net) : [];
+  const hasPdn = !!(r && r.pdn), hasChiplets = !!(r && r.chiplets.length), hasDies = !!sp2Dies();
+  const available = {heat_VDD: nets.includes("VDD"), heat_VSS: nets.includes("VSS"),
+                     pdn_VDD: nets.includes("VDD"), pdn_VSS: nets.includes("VSS"),
+                     outline: hasPdn, c4: hasPdn, bump_VDD: hasPdn, bump_VSS: hasPdn,
+                     chiplet: hasChiplets, label: hasChiplets,
+                     power_heat: !!(r && r.sp2 && r.sp2.heat), block: hasDies, die_pdn: hasDies, pin: hasDies};
+  // IR drop 與 SP2 功耗密度各有一條色階；還沒有資料的色階不顯示。
+  const legends = {ir: r && r.overlay ? r.overlay.legend : null, power: r && r.sp2 && r.sp2.heat ? r.sp2.heat.legend : null};
+  const gradient = legend => legend ? `linear-gradient(90deg, ${legend.stops.map(([o, c]) => `${c} ${o * 100}%`).join(", ")})` : "";
+  $("layers").innerHTML = LAYERS.filter(layer => !layer.sp2 || isSp2()).map(layer => `<label class="layer${available[layer.id] ? "" : " unavailable"}">
+    <input type="checkbox" data-layer="${layer.id}"${visible[layer.id] ? " checked" : ""}>
+    <span class="swatch" style="background:${layer.heat ? gradient(legends[layer.heat]) || "#444" : layer.color}"></span>${esc(layer.label)}</label>`).join("");
+  $("legend").innerHTML = Object.values(legends).filter(Boolean).map(legend => `<div class="muted">${esc(legend.label)}</div>
+    <div class="bar" style="background:${gradient(legend)}"></div>
+    <div class="ticks">${legend.ticks.map(([f, t]) => `<span style="left:${f * 100}%">${esc(t)}</span>`).join("")}</div>`).join("");
+}
+
+function renderPanels() {
+  const d = design(), r = round();
+  $("design-name").textContent = d
+    ? `${d.run} · ${r ? r.name : "not scheduled yet"} · ${d.experiment.id} · ${d.experiment.supply_voltage_v} V · ` +
+      `IR drop limit ${d.experiment.ir_drop_limit_mv} mV · ` +
+      (d.settings ? `PDN ${d.settings.bn_topology} / ${d.settings.bn_placement}` : "PDN not set yet")
+    : "";
+  $("stages").innerHTML = r ? Object.entries(r.stages).map(([stage, s]) =>
+    `<span class="stage ${s}" title="${stage}: ${s}">${STAGE_LABEL[stage]}</span>`).join("") : "";
+  if (r && r.chiplets.length) {
+    $("chiplets").className = "";
+    // SP2 的模組名稱很長，放在同一列會把表格撐出側欄，所以改放在晶粒那一列的下一列。
+    const sp2 = isSp2();
+    $("chiplets").innerHTML = `<table><tr><th></th>${sp2 ? "" : "<th>Tile</th>"}<th>mm²</th><th>I_peak A</th><th>IR mV</th></tr>${
+      r.chiplets.map((c, i) => `<tr><td style="color:${chipletColor(i)}">${esc(c.id)}</td>${sp2 ? "" : `<td>${esc(c.tiles.join(" "))}</td>`}
+        <td class="num">${fmt(c.w * c.h / 1e6, 3)}</td><td class="num">${fmt(c.i_peak_a, 4)}</td>
+        <td class="num">${c.avg_drop_mv === null ? "—" : `${fmt(c.avg_drop_mv, 2)} / ${fmt(c.peak_drop_mv, 2)}`}</td></tr>${
+        sp2 ? `<tr><td></td><td colspan="3" class="muted">${esc(c.tiles.join(" "))}</td></tr>` : ""}`).join("")}</table>
+      <div class="muted">${sp2 ? "Units of each chiplet on the row below it. " : ""}IR column: average / peak.</div>`;
+  } else {
+    $("chiplets").className = "muted"; $("chiplets").textContent = "Appears after partition_chiplets.";
+  }
+  if (r && r.metrics) {
+    const m = r.metrics, ir = m.ir_drop, use = m.resource_usage;
+    $("metrics").className = "";
+    $("metrics").innerHTML = `<table>
+      <tr><th>Makespan</th><td class="num">${fmt(m.makespan_us / 1000, 3)} ms</td></tr>
+      <tr><th>IR drop</th><td class="num ${ir.status === "pass" ? "pass" : "fail"}">${esc(ir.status)}</td></tr>
+      <tr><th>Worst IR drop</th><td class="num">${fmt(ir.worst_drop_mv, 3)} mV (${esc(ir.worst_chiplet_id)})</td></tr>
+      <tr><th>Limit</th><td class="num">${fmt(ir.limit_mv, 1)} mV</td></tr>
+      <tr><th>P/G micro-bump</th><td class="num">${use.pg_microbump_count}</td></tr>
+      <tr><th>P/G metal area</th><td class="num">${fmt(use.pg_metal_area_um2 / 1e6, 3)} mm²</td></tr>
+      <tr><th>Interposer area</th><td class="num">${fmt(use.interposer_outline_area_um2 / 1e6, 3)} mm²</td></tr></table>`;
+  } else {
+    $("metrics").className = "muted";
+    $("metrics").textContent = isSp2() ? "An SP2 design has no round summary; the Chiplet table shows the IR drop after build_pdn."
+                                       : "Appears after report_round.";
+  }
+  renderLayers();
+  renderSelection();
+  let message = "";
+  if (!d) message = "Run init_design in the terminal to open or create an output folder.";
+  else if (!r || !r.chiplets.length) message = "No layout yet: chiplets appear here after schedule_workload and partition_chiplets.";
+  $("message").textContent = message;
+}
+
+function renderStatus() {
+  const status = $("status");
+  const entries = [...Object.values(heatmaps), ...Object.values(layouts), ...Object.values(pictures)];
+  const loading = entries.some(e => !e.ready && !e.failed);
+  const failed = Object.values(heatmaps).some(e => e.failed), anyFailed = entries.some(e => e.failed);
+  if (state && state.error) {
+    status.className = "error"; status.textContent = `Error reading data: ${state.error}`;
+  } else if (state && state.command) {
+    const s = Math.floor(state.elapsed_s);
+    status.className = "running";
+    status.textContent = `${state.command} running · ${Math.floor(s / 60)}m${String(s % 60).padStart(2, "0")}s`;
+  } else {
+    status.className = anyFailed ? "error" : "";
+    status.textContent = failed ? "Heatmap failed to load" : anyFailed ? "Layout data failed to load"
+      : loading ? (isSp2() ? "Ready · loading layout data…" : "Ready · loading heatmaps…") : "Ready";
+  }
+}
+
+function xAxis(ctx, box, x0, x1, label) {
+  // 畫橫軸刻度與標題；回傳把資料值換成畫布 x 座標的函式。
+  const [left, , right, bottom] = box, sx = v => left + (v - x0) / (x1 - x0 || 1) * (right - left);
+  ctx.fillStyle = "#8b9099"; ctx.font = "11px system-ui, sans-serif"; ctx.textAlign = "center";
+  for (let i = 0; i <= 5; i++) { const v = x0 + (x1 - x0) * i / 5; ctx.fillText(Number(v.toPrecision(4)), sx(v), bottom + 14); }
+  ctx.textAlign = "right"; ctx.fillText(label, right, bottom + 27); ctx.textAlign = "left";
+  return sx;
+}
+
+function yAxis(ctx, box, y0, y1) {
+  // 畫五條水平格線與縱軸刻度；回傳把資料值換成畫布 y 座標的函式。
+  const [left, top, right, bottom] = box, sy = v => bottom - (v - y0) / (y1 - y0 || 1) * (bottom - top);
+  ctx.strokeStyle = "#3a3e45"; ctx.fillStyle = "#8b9099"; ctx.font = "11px system-ui, sans-serif"; ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const v = y0 + (y1 - y0) * i / 4, y = sy(v);
+    ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(right, y); ctx.stroke();
+    ctx.textAlign = "right"; ctx.fillText(v.toPrecision(4), left - 4, y + 4);
+  }
+  ctx.textAlign = "left";
+  return sy;
+}
+
+function drawGantt() {
+  const {ctx, w, h} = fitCanvas($("gantt"));
+  ctx.clearRect(0, 0, w, h);
+  const r = round();
+  if (!r || !r.tasks) {
+    $("gantt-title").textContent = "Workload (appears after schedule_workload)";
+    return;
+  }
+  const tiles = [...new Set(r.tasks.map(t => t[1]))].sort((a, b) => a.localeCompare(b, undefined, {numeric: true}));
+  const owner = {};
+  r.chiplets.forEach((c, i) => c.scheduled_tiles.forEach(t => { owner[t] = i; }));
+  const end = Math.max(...r.tasks.map(t => t[3])) / 1000;
+  $("gantt-title").textContent = `Workload · ${r.tasks.length} tasks · makespan ${fmt(end, 3)} ms` +
+    (r.chiplets.length ? " · color = chiplet that owns the tile" : "");
+  const box = [64, 26, w - 14, h - 30], sx = xAxis(ctx, box, 0, end, "Time (ms)");
+  const rowH = (box[3] - box[1]) / tiles.length;
+  tiles.forEach((tile, row) => {
+    const y = box[1] + row * rowH;
+    ctx.fillStyle = "#8b9099"; ctx.textAlign = "right"; ctx.fillText(tile, box[0] - 6, y + rowH / 2 + 4); ctx.textAlign = "left";
+    ctx.fillStyle = tile in owner ? chipletColor(owner[tile]) : "#5c7cfa";
+    for (const [, , start, stop] of r.tasks.filter(task => task[1] === tile)) {
+      const x0 = sx(start / 1000), x1 = sx(stop / 1000);
+      ctx.fillRect(x0, y + rowH * 0.18, Math.max(1, x1 - x0 - 0.5), rowH * 0.64);
+    }
+  });
+}
+
+function drawProgress() {
+  const {ctx, w, h} = fitCanvas($("progress"));
+  ctx.clearRect(0, 0, w, h);
+  const r = round(), title = $("progress-title");
+  const bn = r ? r.bn_curve : [], fn = r ? Object.entries(r.fn_curves) : [];
+  const box = [54, 26, w - 14, h - 30];
+  if (bn.length && state.command !== "partition_chiplets") {
+    // BN 每一行迭代紀錄依出現順序編號；畫最差 IR drop 與 LSE 兩條線，紅色虛線是上限。
+    const limit = design().experiment.ir_drop_limit_mv, ys = bn.flatMap(p => [p.worst_mv, p.lse_mv]).concat([limit]);
+    title.textContent = `BN micro-bump placement · iteration ${bn.length} · worst ${fmt(bn[bn.length - 1].worst_mv, 3)} mV`;
+    const lo = Math.min(...ys), hi = Math.max(...ys), pad = (hi - lo) * 0.08 || 0.5;
+    const sx = xAxis(ctx, box, 1, Math.max(2, bn.length), "Iteration"), sy = yAxis(ctx, box, lo - pad, hi + pad);
+    ctx.strokeStyle = "#e05555"; ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.moveTo(box[0], sy(limit)); ctx.lineTo(box[2], sy(limit)); ctx.stroke(); ctx.setLineDash([]);
+    [["worst_mv", "#ffb74d", "Worst mV"], ["lse_mv", "#4fc3f7", "LSE mV"]].forEach(([key, color, name], i) => {
+      ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.beginPath();
+      bn.forEach((p, j) => (j ? ctx.lineTo : ctx.moveTo).call(ctx, sx(j + 1), sy(p[key]))); ctx.stroke();
+      ctx.fillStyle = color; ctx.fillText(name, box[2] - 120 + i * 60, box[1] + 10);
+    });
+  } else if (fn.length) {
+    // FN 每個 chiplet 數量 k 一條「目前最佳分數」曲線。
+    const xs = fn.flatMap(([, rows]) => rows.map(row => row[0])), ys = fn.flatMap(([, rows]) => rows.map(row => row[2]));
+    title.textContent = `FN annealing · best score per chiplet count · ${xs.length} candidates`;
+    const lo = Math.min(...ys), hi = Math.max(...ys), pad = (hi - lo) * 0.08 || 0.01;
+    const sx = xAxis(ctx, box, Math.min(...xs), Math.max(...xs), "Candidate"), sy = yAxis(ctx, box, lo - pad, hi + pad);
+    fn.forEach(([k, rows], i) => {
+      ctx.strokeStyle = chipletColor(i); ctx.lineWidth = 1.5; ctx.beginPath();
+      rows.forEach((row, j) => (j ? ctx.lineTo : ctx.moveTo).call(ctx, sx(row[0]), sy(row[2]))); ctx.stroke();
+      ctx.fillStyle = chipletColor(i); ctx.fillText(k, box[0] + 8 + i * 32, box[1] + 10);
+    });
+  } else {
+    title.textContent = isSp2() ? "Convergence (updates live while build_pdn runs)"
+                                : "Convergence (updates live while partition_chiplets or build_pdn runs)";
+  }
+}
+
+let lastDesign = "", timer = null;
+async function poll() {
+  const previous = state;
+  try {
+    // 網址相對於網頁：指令模式的伺服器與靜態複本（gui/export_static.py）都是網頁旁邊的 api/state。
+    state = await (await fetch("api/state")).json();
+    // 靜態複本是一次跑完的結果，不會再變：讀一次就停。
+    if (!state.live) clearInterval(timer);
+  } catch (error) {
+    state = {command: null, error: "Cannot reach jingchuang (has the command shell exited?)"};
+  }
+  // 讀取出錯時沿用上一次的資料，畫面不清空。
+  if (!("design" in state)) state.design = previous ? previous.design : null;
+  const text = JSON.stringify(state.design) + state.command;
+  if (text !== lastDesign) {
+    lastDesign = text;
+    refreshSelection();
+    // 全圖範圍變了（例如出現中介層外框），而使用者沒有自己縮放過，就重新縮放到全圖。
+    const bounds = designBounds();
+    if (JSON.stringify(bounds) !== JSON.stringify(view.bounds)) { view.bounds = bounds; if (!view.moved) fit(); }
+    const urls = round() && round().overlay ? round().overlay.panels.map(p => p.heatmap) : [];
+    for (const url of Object.keys(heatmaps)) if (!urls.includes(url)) delete heatmaps[url];
+    // SP2 的資料換了版本（重跑一段）時，丟掉舊版本的 layout 與功耗熱圖。
+    const sp2 = round() && round().sp2;
+    for (const url of Object.keys(layouts)) if (!sp2 || sp2.layout !== url) delete layouts[url];
+    const images = sp2 && sp2.heat ? sp2.heat.images.map(image => image.image) : [];
+    for (const url of Object.keys(pictures)) if (!images.includes(url)) delete pictures[url];
+    renderPanels(); drawGantt(); drawProgress(); requestDraw();
+  }
+  renderStatus();
+}
+
+// 滑鼠：滾輪縮放、拖曳平移、點一下選取物件；F 鍵縮放到全圖。
+const layout = $("layout");
+let drag = null;
+layout.addEventListener("wheel", event => {
+  event.preventDefault();
+  const box = layout.getBoundingClientRect();
+  zoomAt(Math.exp(-event.deltaY * 0.0015), event.clientX - box.left, event.clientY - box.top);
+}, {passive: false});
+layout.addEventListener("mousedown", event => { drag = {x: event.clientX, y: event.clientY, moved: false}; });
+// 滑鼠直接移出瀏覽器視窗時收不到 mousemove，由這裡清空座標。
+document.documentElement.addEventListener("mouseleave", () => { pointer = null; showCoords(); });
+window.addEventListener("mousemove", event => {
+  const box = layout.getBoundingClientRect(), sx = event.clientX - box.left, sy = event.clientY - box.top;
+  pointer = sx >= 0 && sy >= 0 && sx <= box.width && sy <= box.height ? {sx, sy} : null;
+  showCoords();
+  if (!drag) return;
+  const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+  if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+  if (drag.moved) {
+    view.ox += dx; view.oy += dy; view.moved = true; drag.x = event.clientX; drag.y = event.clientY; requestDraw();
+  }
+});
+window.addEventListener("mouseup", event => {
+  if (drag && !drag.moved && event.target === layout) {
+    const box = layout.getBoundingClientRect();
+    selected = pick(event.clientX - box.left, event.clientY - box.top);
+    renderSelection(); requestDraw();
+  }
+  drag = null;
+});
+window.addEventListener("keydown", event => { if (event.key === "f" || event.key === "F") fit(); });
+$("tools").addEventListener("click", event => {
+  const tool = event.target.dataset.tool, canvas = $("layout");
+  if (tool === "fit") fit();
+  if (tool === "in" || tool === "out") zoomAt(tool === "in" ? 1.5 : 1 / 1.5, canvas.clientWidth / 2, canvas.clientHeight / 2);
+});
+$("layers").addEventListener("change", event => { visible[event.target.dataset.layer] = event.target.checked; requestDraw(); });
+function relayout() {
+  // 版面大小變了：版圖沒被使用者縮放平移過就重新縮放到全圖，三張畫布依新的大小重畫。
+  if (!view.moved) fit();
+  requestDraw(); drawGantt(); drawProgress();
+}
+window.addEventListener("resize", relayout);
+// 收合按鈕：下方兩張圖與右側欄各自收起或展開，其他區塊佔用空出來的空間。
+document.querySelectorAll(".pane .fold").forEach(button => button.addEventListener("click", () => {
+  const collapsed = button.closest(".pane").classList.toggle("collapsed");
+  button.textContent = collapsed ? `▸ ${button.dataset.name}` : "▾";
+  button.title = `${collapsed ? "Show" : "Hide"} ${button.dataset.what}`;
+  $("app").classList.toggle("bottom-hidden", document.querySelectorAll(".pane:not(.collapsed)").length === 0);
+  relayout();
+}));
+$("side-fold").addEventListener("click", () => {
+  const collapsed = $("app").classList.toggle("side-hidden");
+  $("side-fold").textContent = collapsed ? "◂" : "▸";
+  $("side-fold").title = `${collapsed ? "Show" : "Hide"} side panel`;
+  relayout();
+});
+
+timer = setInterval(poll, 1000);
+poll();
+</script>
+</body>
+</html>
